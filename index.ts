@@ -65,7 +65,9 @@ function unquote(directory: string): string | undefined {
     return directory.slice(1, -1)
   }
 
-  return /^[^\s;&|]+$/.test(directory) ? directory : undefined
+  if (/^[^\s;&|]+$/.test(directory)) {
+    return directory
+  }
 }
 
 function expandHomeDirectory(directory: string): string {
@@ -90,10 +92,16 @@ export function toolDirectory(input: ToolInput, sessionCwd: string): string | un
   if (typeof input.cwd === "string" && input.cwd.trim()) {
     const directory = input.cwd.trim()
     const expanded = expandHomeDirectory(directory)
-    return isAbsolute(expanded) ? expanded : resolve(sessionCwd, expanded)
+    if (isAbsolute(expanded)) {
+      return expanded
+    }
+
+    return resolve(sessionCwd, expanded)
   }
 
-  return typeof input.command === "string" ? commandDirectory(input.command, sessionCwd) : undefined
+  if (typeof input.command === "string") {
+    return commandDirectory(input.command, sessionCwd)
+  }
 }
 
 function runGit(cwd: string, args: string[]): string | undefined {
@@ -110,7 +118,14 @@ export function getEditorCommand(
   environment: EditorEnvironment = process.env,
   platform = process.platform,
 ): string | undefined {
-  return environment.VISUAL?.trim() || environment.EDITOR?.trim() || (platform === "win32" ? "notepad" : undefined)
+  const configured = environment.VISUAL?.trim() || environment.EDITOR?.trim()
+  if (configured) {
+    return configured
+  }
+
+  if (platform === "win32") {
+    return "notepad"
+  }
 }
 
 export type MergeEditorEnvironment = { MERGE_EDITOR?: string; PATH?: string }
@@ -153,7 +168,9 @@ export function getMergeEditorCommand(
   }
 
   const mergeTool = git(directory, ["config", "--get", "merge.tool"])
-  return mergeTool && commandOnPath(mergeTool, environment) ? mergeTool : undefined
+  if (mergeTool && commandOnPath(mergeTool, environment)) {
+    return mergeTool
+  }
 }
 
 function workspaceFile(directory: string): string | undefined {
@@ -274,7 +291,9 @@ function savedDirectory(entry: unknown): string | undefined {
   }
 
   const { directory } = entry.data
-  return typeof directory === "string" && directory.trim() ? directory : undefined
+  if (typeof directory === "string" && directory.trim()) {
+    return directory
+  }
 }
 
 function latestSavedDirectory(entries: readonly unknown[]): string | undefined {
@@ -357,7 +376,7 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
     activeText = undefined
   }
 
-  const update = (ctx: ExtensionContext, directory: string, status = inspectWorktree(directory)) => {
+  const update = (ctx: ExtensionContext, status: WorktreeStatus) => {
     const parentSession = ctx.sessionManager.getHeader()?.parentSession
     if (typeof parentSession === "string" && parentSession.length > 0) {
       return
@@ -371,7 +390,12 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
     }
 
     activeText = text
-    ctx.ui.setStatus(STATUS_KEY, text ? ctx.ui.theme.fg("text", text) : undefined)
+    if (!text) {
+      ctx.ui.setStatus(STATUS_KEY, undefined)
+      return
+    }
+
+    ctx.ui.setStatus(STATUS_KEY, ctx.ui.theme.fg("text", text))
   }
 
   const reset = (ctx: ExtensionContext) => {
@@ -388,14 +412,14 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
       const status = existsSync(restoredDirectory) && inspectWorktree(restoredDirectory)
       if (status && status.worktree) {
         restoredBashDirectory = restoredDirectory
-        update(ctx, restoredDirectory, status)
+        update(ctx, status)
         return
       }
 
       ctx.ui.notify("Saved worktree is unavailable; using the session directory.", "warning")
     }
 
-    update(ctx, sessionDirectory)
+    update(ctx, inspectWorktree(sessionDirectory))
   }
 
   const ensureSession = (ctx: ExtensionContext) => {
@@ -496,7 +520,7 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
     }
 
     const status = inspectWorktree(directory)
-    update(ctx, directory, status)
+    update(ctx, status)
 
     if (selectedDirectory && isResumableWorktree(status)) {
       ctx.sessionManager.appendCustomEntry?.(STATUS_KEY, {
