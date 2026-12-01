@@ -64,10 +64,12 @@ describe("Bash after restoring a worktree directory", () => {
     const command = "cd docs/docs && pwd"
 
     // Act
-    const outputs = [runBash(command), runBash(command), runBash("pwd")]
+    const firstVisit = runBash(command)
+    const repeatedVisit = runBash(command)
+    const plainPwd = runBash("pwd")
 
     // Assert
-    expect(outputs).toEqual([nested, nested, saved])
+    expect([firstVisit, repeatedVisit, plainPwd]).toEqual([nested, nested, saved])
   })
 
   test("when a relative directory change is repeated, the published directory matches the actual destination", () => {
