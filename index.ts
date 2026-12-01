@@ -65,7 +65,17 @@ function unquote(directory: string): string | undefined {
     return directory.slice(1, -1)
   }
 
-  return /^[^\s;&|]+$/.test(directory) ? directory : undefined
+  if (/^[^\s;&|]+$/.test(directory)) {
+    return directory
+  }
+}
+
+function expandHomeDirectory(directory: string): string {
+  if (directory === "~" || directory.startsWith("~/")) {
+    return `${homedir()}${directory.slice(1)}`
+  }
+
+  return directory
 }
 
 function commandDirectory(command: string, cwd: string): string | undefined {
@@ -75,18 +85,23 @@ function commandDirectory(command: string, cwd: string): string | undefined {
     return undefined
   }
 
-  const expanded = parsed === "~" || parsed.startsWith("~/") ? `${homedir()}${parsed.slice(1)}` : parsed
-  return resolve(cwd, expanded)
+  return resolve(cwd, expandHomeDirectory(parsed))
 }
 
 export function toolDirectory(input: ToolInput, sessionCwd: string): string | undefined {
   if (typeof input.cwd === "string" && input.cwd.trim()) {
     const directory = input.cwd.trim()
-    const expanded = directory === "~" || directory.startsWith("~/") ? `${homedir()}${directory.slice(1)}` : directory
-    return isAbsolute(expanded) ? expanded : resolve(sessionCwd, expanded)
+    const expanded = expandHomeDirectory(directory)
+    if (isAbsolute(expanded)) {
+      return expanded
+    }
+
+    return resolve(sessionCwd, expanded)
   }
 
-  return typeof input.command === "string" ? commandDirectory(input.command, sessionCwd) : undefined
+  if (typeof input.command === "string") {
+    return commandDirectory(input.command, sessionCwd)
+  }
 }
 
 function runGit(cwd: string, args: string[]): string | undefined {
@@ -103,13 +118,29 @@ export function getEditorCommand(
   environment: EditorEnvironment = process.env,
   platform = process.platform,
 ): string | undefined {
-  return environment.VISUAL?.trim() || environment.EDITOR?.trim() || (platform === "win32" ? "notepad" : undefined)
+  const configured = environment.VISUAL?.trim() || environment.EDITOR?.trim()
+  if (configured) {
+    return configured
+  }
+
+  if (platform === "win32") {
+    return "notepad"
+  }
 }
 
 export type MergeEditorEnvironment = { MERGE_EDITOR?: string; PATH?: string }
 
 function commandArguments(command: string): string[] {
   return command.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g)?.map((argument) => argument.replace(/^["']|["']$/g, "")) ?? []
+}
+
+function isExecutable(path: string): boolean {
+  try {
+    accessSync(path, constants.X_OK)
+    return true
+  } catch {
+    return false
+  }
 }
 
 function commandOnPath(command: string, environment: MergeEditorEnvironment): boolean {
@@ -119,22 +150,11 @@ function commandOnPath(command: string, environment: MergeEditorEnvironment): bo
   }
 
   if (executable.includes("/") || executable.includes("\\")) {
-    try {
-      accessSync(executable, constants.X_OK)
-      return true
-    } catch {
-      return false
-    }
+    return isExecutable(executable)
   }
 
-  return (environment.PATH ?? process.env.PATH ?? "").split(delimiter).some((directory) => {
-    try {
-      accessSync(join(directory, executable), constants.X_OK)
-      return true
-    } catch {
-      return false
-    }
-  })
+  const searchPath = environment.PATH ?? process.env.PATH ?? ""
+  return searchPath.split(delimiter).some((directory) => isExecutable(join(directory, executable)))
 }
 
 export function getMergeEditorCommand(
@@ -148,7 +168,9 @@ export function getMergeEditorCommand(
   }
 
   const mergeTool = git(directory, ["config", "--get", "merge.tool"])
-  return mergeTool && commandOnPath(mergeTool, environment) ? mergeTool : undefined
+  if (mergeTool && commandOnPath(mergeTool, environment)) {
+    return mergeTool
+  }
 }
 
 function workspaceFile(directory: string): string | undefined {
@@ -162,6 +184,20 @@ function workspaceFile(directory: string): string | undefined {
   }
 }
 
+function launchEditor(editor: string, args: string[], onError?: (error: Error) => void): void {
+  const child = spawn(editor, args, {
+    detached: true,
+    stdio: "ignore",
+    windowsHide: true,
+  })
+
+  if (onError) {
+    child.once("error", onError)
+  }
+
+  child.unref()
+}
+
 export function openInEditor(
   editorCommand: string,
   directory: string,
@@ -173,19 +209,15 @@ export function openInEditor(
     throw new Error("Editor command is empty.")
   }
 
-  const codeEditor = /(?:^|[/\\])(?:code(?:-insiders)?|codium|cursor|windsurf|devin(?:-desktop)?)(?:\.exe)?$/i.test(editor)
-  const target = codeEditor ? workspaceFile(workspaceDirectory) ?? directory : directory
-  const child = spawn(
-    editor,
-    [...args, ...(codeEditor ? ["--new-window"] : []), target],
-    { detached: true, stdio: "ignore", windowsHide: true },
-  )
-
-  if (onError) {
-    child.once("error", onError)
+  const isCodeEditor = /(?:^|[/\\])(?:code(?:-insiders)?|codium|cursor|windsurf|devin(?:-desktop)?)(?:\.exe)?$/i.test(editor)
+  if (isCodeEditor) {
+    const target = workspaceFile(workspaceDirectory) ?? directory
+    args.push("--new-window", target)
+  } else {
+    args.push(directory)
   }
 
-  child.unref()
+  launchEditor(editor, args, onError)
 }
 
 export function openInMergeEditor(
@@ -198,17 +230,8 @@ export function openInMergeEditor(
     throw new Error("Merge editor command is empty.")
   }
 
-  const child = spawn(editor, [...args, directory], {
-    detached: true,
-    stdio: "ignore",
-    windowsHide: true,
-  })
-
-  if (onError) {
-    child.once("error", onError)
-  }
-
-  child.unref()
+  args.push(directory)
+  launchEditor(editor, args, onError)
 }
 
 export function inspectWorktree(directory: string, git: GitRunner = runGit): WorktreeStatus {
@@ -268,7 +291,9 @@ function savedDirectory(entry: unknown): string | undefined {
   }
 
   const { directory } = entry.data
-  return typeof directory === "string" && directory.trim() ? directory : undefined
+  if (typeof directory === "string" && directory.trim()) {
+    return directory
+  }
 }
 
 function latestSavedDirectory(entries: readonly unknown[]): string | undefined {
@@ -282,34 +307,43 @@ function latestSavedDirectory(entries: readonly unknown[]): string | undefined {
   return undefined
 }
 
+function formatStatusPath(path: string, home: string, environment: StatusEnvironment): string {
+  let label = path
+  if (path === home) {
+    label = "~"
+  } else if (path.startsWith(`${home}/`)) {
+    label = `~/${relative(home, path)}`
+  }
+
+  if (!environment.PTYXIS_VERSION) {
+    return label
+  }
+
+  const url = pathToFileURL(resolve(path)).href
+  return `\u001B]8;;${url}\u001B\\${label}\u001B]8;;\u001B\\`
+}
+
 export function formatStatus(
   status: WorktreeStatus,
   sessionDirectory = status.directory,
   environment: StatusEnvironment = {},
 ): string {
-  if (status.worktree && !status.linked && canonicalPath(status.worktree) === canonicalPath(sessionDirectory)) {
+  const root = status.worktree && canonicalPath(status.worktree)
+  if (root && !status.linked && root === canonicalPath(sessionDirectory)) {
     return ""
   }
 
   const home = homedir()
-  const directory = status.directory === home
-    ? "~"
-    : status.directory.startsWith(`${home}/`) ? `~/${relative(home, status.directory)}` : status.directory
-  const directoryText = environment.PTYXIS_VERSION
-    ? `\u001B]8;;${pathToFileURL(resolve(status.directory)).href}\u001B\\${directory}\u001B]8;;\u001B\\`
-    : directory
-  const details = [`cwd: ${directoryText}`]
-
-  if (status.worktree && canonicalPath(status.directory) !== canonicalPath(status.worktree)) {
-    const worktree = status.worktree === home
-      ? "~"
-      : status.worktree.startsWith(`${home}/`) ? `~/${relative(home, status.worktree)}` : status.worktree
-    const worktreeText = environment.PTYXIS_VERSION
-      ? `\u001B]8;;${pathToFileURL(resolve(status.worktree)).href}\u001B\\${worktree}\u001B]8;;\u001B\\`
-      : worktree
-    details.push(`wt: ${worktreeText}`)
-  } else if (status.worktree) {
-    details[0] = `cwd/wt: ${directoryText}`
+  const directoryText = formatStatusPath(status.directory, home, environment)
+  const details: string[] = []
+  if (root && canonicalPath(status.directory) === root) {
+    details.push(`cwd/wt: ${directoryText}`)
+  } else {
+    details.push(`cwd: ${directoryText}`)
+    if (status.worktree) {
+      const worktreeText = formatStatusPath(status.worktree, home, environment)
+      details.push(`wt: ${worktreeText}`)
+    }
   }
 
   if (status.branch) {
@@ -324,7 +358,6 @@ export function formatStatus(
 }
 
 export function worktreeStatusExtension(pi: ExtensionApi): void {
-  let activeDirectory: string | undefined
   let activeText: string | undefined
   let activeContext: ActiveWorktreeContext | undefined
   let sessionDirectory: string | undefined
@@ -339,18 +372,16 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
   const clear = () => {
     restoredBashDirectory = undefined
     redirectedCalls.clear()
-    activeDirectory = undefined
     activeContext = undefined
     activeText = undefined
   }
 
-  const update = (ctx: ExtensionContext, directory: string, status = inspectWorktree(directory)) => {
+  const update = (ctx: ExtensionContext, status: WorktreeStatus) => {
     const parentSession = ctx.sessionManager.getHeader()?.parentSession
     if (typeof parentSession === "string" && parentSession.length > 0) {
       return
     }
 
-    activeDirectory = directory
     activeContext = Object.freeze({ ...status })
 
     const text = formatStatus(status, ctx.cwd, process.env)
@@ -359,7 +390,12 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
     }
 
     activeText = text
-    ctx.ui.setStatus(STATUS_KEY, text ? ctx.ui.theme.fg("text", text) : undefined)
+    if (!text) {
+      ctx.ui.setStatus(STATUS_KEY, undefined)
+      return
+    }
+
+    ctx.ui.setStatus(STATUS_KEY, ctx.ui.theme.fg("text", text))
   }
 
   const reset = (ctx: ExtensionContext) => {
@@ -376,14 +412,14 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
       const status = existsSync(restoredDirectory) && inspectWorktree(restoredDirectory)
       if (status && status.worktree) {
         restoredBashDirectory = restoredDirectory
-        update(ctx, restoredDirectory, status)
+        update(ctx, status)
         return
       }
 
       ctx.ui.notify("Saved worktree is unavailable; using the session directory.", "warning")
     }
 
-    update(ctx, sessionDirectory)
+    update(ctx, inspectWorktree(sessionDirectory))
   }
 
   const ensureSession = (ctx: ExtensionContext) => {
@@ -401,14 +437,16 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
         return
       }
 
-      const directory = activeDirectory ?? ctx.cwd
+      const directory = activeContext?.directory ?? ctx.cwd
       const worktree = inspectWorktree(directory).worktree ?? directory
-      try {
-        openInEditor(editor, directory, () => {
-          ctx.ui.notify(`Could not start ${editor}. Verify $VISUAL or $EDITOR, then try /open-in-editor.`, "error")
-        }, worktree)
-      } catch {
+      const notifyLaunchError = () => {
         ctx.ui.notify(`Could not start ${editor}. Verify $VISUAL or $EDITOR, then try /open-in-editor.`, "error")
+      }
+
+      try {
+        openInEditor(editor, directory, notifyLaunchError, worktree)
+      } catch {
+        notifyLaunchError()
       }
     },
   })
@@ -416,7 +454,7 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
   pi.registerCommand("open-in-merge-editor", {
     description: "Open the active worktree in $MERGE_EDITOR or Git merge.tool.",
     handler: async (_args, ctx) => {
-      const directory = activeDirectory ?? ctx.cwd
+      const directory = activeContext?.directory ?? ctx.cwd
       const editor = getMergeEditorCommand(directory)
       if (!editor) {
         ctx.ui.notify("No merge editor configured. Set $MERGE_EDITOR or Git merge.tool, then run /open-in-merge-editor.", "error")
@@ -424,12 +462,14 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
       }
 
       const worktree = inspectWorktree(directory).worktree ?? directory
-      try {
-        openInMergeEditor(editor, worktree, () => {
-          ctx.ui.notify(`Could not start ${editor}. Verify $MERGE_EDITOR or Git merge.tool, then try /open-in-merge-editor.`, "error")
-        })
-      } catch {
+      const notifyLaunchError = () => {
         ctx.ui.notify(`Could not start ${editor}. Verify $MERGE_EDITOR or Git merge.tool, then try /open-in-merge-editor.`, "error")
+      }
+
+      try {
+        openInMergeEditor(editor, worktree, notifyLaunchError)
+      } catch {
+        notifyLaunchError()
       }
     },
   })
@@ -480,7 +520,7 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
     }
 
     const status = inspectWorktree(directory)
-    update(ctx, directory, status)
+    update(ctx, status)
 
     if (selectedDirectory && isResumableWorktree(status)) {
       ctx.sessionManager.appendCustomEntry?.(STATUS_KEY, {

@@ -10,7 +10,7 @@ Start a **new** OMP process with the checkout extension explicitly loaded, avoid
 omp --no-session --no-extensions -e "$PWD/index.ts"
 ```
 
-1. Use a successful Bash tool call with an explicit `cwd` pointing at another Git checkout or linked worktree. The primary session checkout intentionally hides its redundant status, so it is not a useful visibility fixture.
+1. Use a Bash tool call such as `cd ../linked-worktree && pwd` to select an existing linked worktree. The primary session checkout intentionally hides its redundant status.
 2. At the selected root, observe `cwd/wt: <path> · branch: <branch>` at normal foreground brightness, comparable to ordinary text or the instance line when that plugin is installed. It must not be dim gray. The chosen theme controls the actual foreground color.
 3. Select a subdirectory with another successful Bash call. Observe separate `cwd`, `wt`, and `branch` segments, with the same brightness throughout the line.
 4. Type `/open-in` without submitting. Both `open-in-editor` and `open-in-merge-editor` should appear in autocomplete. Cancel the input; do not launch an editor just to check discovery.

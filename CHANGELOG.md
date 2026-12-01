@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.13
+
+- Status paths and editor commands keep their existing behavior. Their implementation now shares path formatting and editor-launch logic, with regression tests grouped by behavior.
+
 ## 0.4.12
 
 - Fixed the growing status path when repeating a relative `cd` in separate Bash calls ([#65](https://github.com/klondikemarlen/omp-worktree-status/pull/65)).
@@ -62,7 +66,6 @@
 ## 0.3.0
 
 - Open active worktree VS Code workspace files in new editor windows.
-
 
 ## 0.2.0
 
