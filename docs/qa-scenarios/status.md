@@ -1,6 +1,6 @@
 # Status QA Scenarios
 
-Use these scenarios when changing status presentation or its lifecycle. Run `bun run release:check` first. The tests cover directory parsing, Git metadata, formatting, resume behavior, active-context publication, and editor launching; their pass-through theme does not verify terminal contrast or command discovery.
+Use these scenarios when changing status presentation or its lifecycle. Run `bun test` first. The tests cover directory parsing, Git metadata, formatting, resume behavior, active-context publication, and editor launching; their pass-through theme does not verify terminal contrast or command discovery.
 
 ## Local presentation smoke
 

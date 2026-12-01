@@ -2,7 +2,8 @@
 
 ## 0.4.12
 
-- Repeating a relative `cd` in separate Bash calls no longer grows the status path. After resume, each call starts from the saved worktree directory.
+- Fixed the growing status path when repeating a relative `cd` in separate Bash calls ([#65](https://github.com/klondikemarlen/omp-worktree-status/pull/65)).
+- Plugin releases now publish automatically when a version bump merges to `main`.
 
 ## 0.4.11
 
