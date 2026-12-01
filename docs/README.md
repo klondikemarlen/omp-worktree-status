@@ -8,6 +8,6 @@ This guide is for contributors and agents changing the worktree-status plugin. S
 
 ## Authority and publication
 
-The user guide describes the intended public behavior. `index.ts` implements it; `index.test.ts` provides automated behavioral evidence. Real terminal QA covers rendering and autocomplete that the test theme stub cannot demonstrate.
+The user guide describes the intended public behavior. `index.ts` implements it; run `bun test` for the behavioral regression suite. Real terminal QA covers rendering and autocomplete that a test theme cannot demonstrate.
 
 This is a public repository: documentation and fixtures must not include credentials, private checkout paths, or session data. No documentation site is configured. A future site must explicitly select its public inputs rather than publish the entire repository automatically.
