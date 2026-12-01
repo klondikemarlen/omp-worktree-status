@@ -1,6 +1,6 @@
 # Release Procedure
 
-The distribution source is the repository's default branch (`main`), installed with `github:klondikemarlen/omp-worktree-status`. A GitHub tag or release records a version but does not replace the default-branch install source. There is no npm publishing step, build step, Docker wrapper, or configured CI workflow in this repository.
+OMP installs this plugin from `main` with `github:klondikemarlen/omp-worktree-status`. A GitHub release records the version and commit; there is no npm publish or build step.
 
 Use the shared feature workflow for issue, meaningful issue-linked branch, draft PR, self-review, QA, and merge. Work in the current checkout unless another location is authorized. This page adds only project-specific checks and distribution details.
 
@@ -9,11 +9,11 @@ Use the shared feature workflow for issue, meaningful issue-linked branch, draft
 ```sh
 bun install --frozen-lockfile
 bun run lint
-bun run release:check
+bun test
 git diff --check origin/main...HEAD
 ```
 
-`bun run lint` checks the plugin and tests with the repository's Oxlint correctness rules, without modifying files. Pass paths for focused checks. `release:check` runs the same Bun suite as `bun test`. No formatter or separate typecheck script is configured.
+`bun run lint` checks the plugin and tests with the repository's Oxlint correctness rules, without modifying files. No formatter or separate typecheck script is configured.
 
 For status changes, complete the [terminal scenarios](/docs/qa-scenarios/status.md). Record exact observed results and any unavailable terminal-specific checks in the PR body. Keep transient execution logs and self-improvement finding classifications in the issue or PR, not in this knowledge base.
 
@@ -21,14 +21,11 @@ Merge only after actionable review feedback and applicable checks are resolved. 
 
 ## Version and distribute
 
-After the feature merges, create an issue-linked release branch from synchronized `main`, increment `package.json`'s version, and add the corresponding `CHANGELOG.md` entry. Keep version metadata and documentation in separate commits, matching existing history. Run `bun run release:check` and `git diff --check origin/main...HEAD`, then review and merge the linked release PR.
+For a plugin release, update `package.json` and add a matching `## X.Y.Z` entry to `CHANGELOG.md` in the implementation PR, before final review. This lets the reviewer compare the notes with the change they describe. Changes that do not ship a new plugin version need no bump.
 
-From synchronized `main`, create the version tag and GitHub release. For example, replace `X.Y.Z` with the version just merged:
+Merge the verified implementation PR through the normal project review. The [publish workflow](/.github/workflows/release.yml) runs on pushes to `main` that change `package.json`. When the version changes, it tags the pushed commit and publishes that version's changelog entry. There is no second PR, release-only test run, or operator approval. Never move a published tag.
 
-```sh
-gh release create vX.Y.Z --target main --title "Release X.Y.Z" --notes-file <release-notes-file>
-gh release view vX.Y.Z
-```
+If publication fails after the tag was pushed, rerun the failed Actions run. The workflow can reuse the tag at the original commit and will not replace an existing release.
 
 Read back the remote tag/release and default-branch package version before claiming publication. Do not publish session data or workstation-specific paths in release notes.
 

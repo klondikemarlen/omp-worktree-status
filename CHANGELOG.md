@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.12
+
+- Fixed the growing status path when repeating a relative `cd` in separate Bash calls ([#65](https://github.com/klondikemarlen/omp-worktree-status/pull/65)).
+- Plugin releases now publish automatically when a version bump merges to `main`.
+
 ## 0.4.11
 
 - Resume in the last selected worktree after using a non-Git scratch directory or a recovered Verifier checkout. Both still show their live status while in use.
