@@ -328,6 +328,7 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
   let activeText: string | undefined
   let activeContext: ActiveWorktreeContext | undefined
   let sessionDirectory: string | undefined
+  let restoredBashDirectory: string | undefined
   const redirectedCalls = new Map<string, { input: ToolInput; directory: string }>()
 
   Object.defineProperty(globalThis, ACTIVE_WORKTREE_CONTEXT, {
@@ -336,6 +337,8 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
   })
 
   const clear = () => {
+    restoredBashDirectory = undefined
+    redirectedCalls.clear()
     activeDirectory = undefined
     activeContext = undefined
     activeText = undefined
@@ -372,6 +375,7 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
     if (restoredDirectory) {
       const status = existsSync(restoredDirectory) && inspectWorktree(restoredDirectory)
       if (status && status.worktree) {
+        restoredBashDirectory = restoredDirectory
         update(ctx, restoredDirectory, status)
         return
       }
@@ -437,16 +441,19 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
     if (
       event.toolName !== "bash" ||
       !event.toolCallId ||
-      !event.input ||
+      typeof event.input?.command !== "string" ||
       (typeof event.input.cwd === "string" && event.input.cwd.trim()) ||
-      !activeDirectory ||
-      activeDirectory === ctx.cwd
+      !restoredBashDirectory ||
+      restoredBashDirectory === ctx.cwd
     ) {
       return
     }
 
-    redirectedCalls.set(event.toolCallId, { input: event.input, directory: activeDirectory })
-    return { input: { ...event.input, cwd: activeDirectory } }
+    // Bash starts each call in the session cwd. A literal leading cd selects
+    // the restored base without treating a previous command's cd as sticky.
+    const quotedDirectory = restoredBashDirectory.replaceAll("'", "'\\''")
+    redirectedCalls.set(event.toolCallId, { input: event.input, directory: restoredBashDirectory })
+    return { input: { ...event.input, command: `cd '${quotedDirectory}' && ${event.input.command}` } }
   })
   pi.on("tool_result", (event, ctx) => {
     ensureSession(ctx)
@@ -485,7 +492,6 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
     sessionDirectory = undefined
     clear()
     ctx.ui.setStatus(STATUS_KEY, undefined)
-    redirectedCalls.clear()
   })
 }
 

@@ -1,0 +1,108 @@
+import { execFileSync } from "node:child_process"
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+
+import worktreeStatusExtension, {
+  type ExtensionContext,
+  type ExtensionEvent,
+  type ExtensionHandler,
+  getActiveWorktreeContext,
+} from "./index.ts"
+
+describe("Bash after restoring a worktree directory", () => {
+  let launch: string
+  let saved: string
+  let nested: string
+  let handlers: Map<ExtensionEvent, ExtensionHandler>
+  let context: ExtensionContext
+  let entries: unknown[]
+
+  beforeEach(() => {
+    launch = mkdtempSync(join(tmpdir(), "omp-resumed-bash-"))
+    saved = join(launch, "user's saved worktree")
+    nested = join(saved, "docs", "docs")
+    mkdirSync(nested, { recursive: true })
+    execFileSync("git", ["init", "-q", "-b", "main", saved])
+
+    entries = [{ type: "custom", customType: "worktree-status", data: { directory: saved } }]
+    context = {
+      cwd: launch,
+      sessionManager: {
+        getHeader: () => null,
+        getEntries: () => entries,
+        appendCustomEntry(customType, data) {
+          entries.push({ type: "custom", customType, data })
+          return String(entries.length)
+        },
+      },
+      ui: { setStatus() {}, notify() {}, theme: { fg: (_color, text) => text } },
+    }
+    handlers = new Map()
+    worktreeStatusExtension({ on: (event, handler) => handlers.set(event, handler), registerCommand() {} })
+    handlers.get("session_start")!({}, context)
+  })
+
+  afterEach(() => {
+    handlers.get("session_shutdown")!({}, context)
+    rmSync(launch, { recursive: true, force: true })
+  })
+
+  function runBash(command: string) {
+    const call = { toolCallId: "bash", toolName: "bash", input: { command } }
+    const revision = handlers.get("tool_call")!(call, context)
+    const input = revision?.input ?? call.input
+    const output = execFileSync("bash", ["-c", String(input.command)], { cwd: launch, encoding: "utf8" })
+    handlers.get("tool_result")!({ ...call, input }, context)
+    return output.trim()
+  }
+
+  test("when Bash visits a subdirectory repeatedly, each command starts from the saved directory", () => {
+    // Arrange
+    const command = "cd docs/docs && pwd"
+
+    // Act
+    const firstVisit = runBash(command)
+    const repeatedVisit = runBash(command)
+    const plainPwd = runBash("pwd")
+
+    // Assert
+    expect([firstVisit, repeatedVisit, plainPwd]).toEqual([nested, nested, saved])
+  })
+
+  test("when a relative directory change is repeated, the published directory matches the actual destination", () => {
+    // Arrange
+    const command = "cd docs/docs && pwd"
+    runBash(command)
+
+    // Act
+    runBash(command)
+
+    // Assert
+    expect(getActiveWorktreeContext()?.directory).toBe(nested)
+  })
+
+  test("when Bash supplies a cwd, restoring the session does not redirect the command", () => {
+    // Arrange
+    const call = { toolCallId: "explicit", toolName: "bash", input: { command: "pwd", cwd: launch } }
+
+    // Act
+    const revision = handlers.get("tool_call")!(call, context)
+
+    // Assert
+    expect(revision).toBeUndefined()
+  })
+
+  test("when a plain Bash call uses the restored directory, session history keeps its original selection", () => {
+    // Arrange
+    const originalEntries = [...entries]
+
+    // Act
+    runBash("pwd")
+
+    // Assert
+    expect(entries).toEqual(originalEntries)
+  })
+})

@@ -199,8 +199,9 @@ describe("worktreeStatusExtension", () => {
     worktreeStatusExtension(plugin)
 
     const sessionStart = handlers.session_start
+    const toolCall = handlers.tool_call
     const toolResult = handlers.tool_result
-    if (!sessionStart || !toolResult) throw new Error("Expected status handlers.")
+    if (!sessionStart || !toolCall || !toolResult) throw new Error("Expected status handlers.")
     sessionStart({}, context)
     const inputs = [
       { command: "cd /tmp/worktree && git status" },
@@ -209,7 +210,11 @@ describe("worktreeStatusExtension", () => {
       { command: "cd web && git status" },
       { command: "cd web && git status" },
     ]
-    for (const input of inputs) toolResult({ toolName: "bash", input: { ...input } }, context)
+    for (const [index, input] of inputs.entries()) {
+      const event = { toolCallId: String(index), toolName: "bash", input }
+      const revision = toolCall(event, context)
+      toolResult({ ...event, ...revision }, context)
+    }
 
     expect(statuses).toEqual([
       formatStatus({ directory: "/tmp/session", linked: false }, context.cwd, process.env),
@@ -374,12 +379,6 @@ describe("worktreeStatusExtension", () => {
       expect(resumedStatuses.at(-1)).toBe(
         formatStatus({ directory: linked, worktree: linked, branch: "resumed", linked: true }, root, process.env),
       )
-      expect(resumedHandlers.tool_call?.({ toolCallId: "implicit-bash", toolName: "bash", input: { command: "pwd" } }, resumed)).toEqual({
-        input: { command: "pwd", cwd: linked },
-      })
-      expect(resumedHandlers.tool_call?.({ toolCallId: "explicit-cwd", toolName: "bash", input: { command: "pwd", cwd: root } }, resumed)).toBeUndefined()
-      resumedHandlers.tool_result?.({ toolCallId: "implicit-bash", toolName: "bash", input: { command: "pwd", cwd: linked } }, resumed)
-      expect(entries).toHaveLength(1)
       const staleHandlers: Partial<Record<ExtensionEvent, ExtensionHandler>> = {}
       const staleStatuses: Array<string | undefined> = []
       worktreeStatusExtension(createPlugin(staleHandlers))
