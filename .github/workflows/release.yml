@@ -1,0 +1,52 @@
+name: Publish plugin release
+
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+
+      - name: Publish the merged version and changelog entry
+        env:
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          previous=$(git show "$BEFORE:package.json" | jq -er .version)
+          version=$(jq -er .version package.json)
+          if [[ $version == "$previous" ]]; then
+            exit 0
+          fi
+
+          tag="v$version"
+          notes="$RUNNER_TEMP/release-notes.md"
+          awk -v heading="## $version" '/^## / { if (found) exit; found = ($0 == heading); next } found { print }' CHANGELOG.md > "$notes"
+          if ! grep -q '[^[:space:]]' "$notes"; then
+            echo "Missing changelog entry for $tag" >&2
+            exit 1
+          fi
+
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            if [[ $(git rev-parse "refs/tags/$tag^{commit}") != "$GITHUB_SHA" ]]; then
+              echo "$tag already points to a different commit" >&2
+              exit 1
+            fi
+            if gh release view "$tag" >/dev/null 2>&1; then
+              exit 0
+            fi
+          else
+            git push origin "$GITHUB_SHA:refs/tags/$tag"
+          fi
+
+          gh release create "$tag" --verify-tag --title "Release $version" --notes-file "$notes"

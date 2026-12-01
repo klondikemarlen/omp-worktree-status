@@ -7,7 +7,6 @@
   "scripts": {
     "lint": "oxlint --deny-warnings",
     "test": "bun test",
-    "release:check": "bun test",
     "reinstall": "omp plugin install --force github:klondikemarlen/omp-worktree-status"
   },
   "devDependencies": {
