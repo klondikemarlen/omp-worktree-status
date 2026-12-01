@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.12
+
+- Repeating a relative `cd` in separate Bash calls no longer grows the status path. After resume, each call starts from the saved worktree directory.
+
 ## 0.4.11
 
 - Resume in the last selected worktree after using a non-Git scratch directory or a recovered Verifier checkout. Both still show their live status while in use.
