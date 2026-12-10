@@ -492,8 +492,15 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
     // Bash starts each call in the session cwd. A literal leading cd selects
     // the restored base without treating a previous command's cd as sticky.
     const quotedDirectory = restoredBashDirectory.replaceAll("'", "'\\''")
+    const prefix = `cd '${quotedDirectory}' && `
+    const command = event.input.command
     redirectedCalls.set(event.toolCallId, { input: event.input, directory: restoredBashDirectory })
-    return { input: { ...event.input, command: `cd '${quotedDirectory}' && ${event.input.command}` } }
+    if (command.startsWith(prefix) || commandDirectory(command, ctx.cwd) === restoredBashDirectory &&
+      /^\s*cd(?:\s+--)?\s+['"]?\//.test(command)) {
+      return
+    }
+
+    return { input: { ...event.input, command: prefix + command } }
   })
   pi.on("tool_result", (event, ctx) => {
     ensureSession(ctx)

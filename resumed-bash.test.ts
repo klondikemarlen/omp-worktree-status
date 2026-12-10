@@ -59,6 +59,17 @@ describe("Bash after restoring a worktree directory", () => {
     return output.trim()
   }
 
+  test("when the command already selects the restored directory, repeated calls keep their arguments", () => {
+    const command = `cd "${saved}" && pwd`
+    const call = { toolCallId: "bash", toolName: "bash", input: { command } }
+
+    for (let visit = 0; visit < 2; visit++) {
+      expect(handlers.get("tool_call")!(call, context)).toBeUndefined()
+      expect(runBash(command)).toBe(saved)
+      expect(getActiveWorktreeContext()?.directory).toBe(saved)
+    }
+  })
+
   test("when Bash visits a subdirectory repeatedly, each command starts from the saved directory", () => {
     // Arrange
     const command = "cd docs/docs && pwd"

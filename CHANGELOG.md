@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.14
+
+- Resumed Bash calls no longer acquire another worktree prefix when their leading absolute `cd` already selects the saved directory.
+
 ## 0.4.13
 
 - Status paths and editor commands keep their existing behavior. Their implementation now shares path formatting and editor-launch logic, with regression tests grouped by behavior.
