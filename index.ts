@@ -495,8 +495,10 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
     const prefix = `cd '${quotedDirectory}' && `
     const command = event.input.command
     redirectedCalls.set(event.toolCallId, { input: event.input, directory: restoredBashDirectory })
-    if (command.startsWith(prefix) || commandDirectory(command, ctx.cwd) === restoredBashDirectory &&
-      /^\s*cd(?:\s+--)?\s+['"]?\//.test(command)) {
+    // Compare literal operands, not normalized paths: Bash may expand a
+    // variable or follow a symlink before processing a later "..".
+    const operand = command.match(/^\s*cd(?:[ \t]+--)?[ \t]+('(?:[^']*)'|"[^"$`\\]*"|[A-Za-z0-9_./:+,@%-]+)[ \t]*&&/)?.[1]
+    if (command.startsWith(prefix) || (operand && unquote(operand) === restoredBashDirectory)) {
       return
     }
 
