@@ -2,7 +2,7 @@
 
 ## 0.4.14
 
-- Resumed Bash calls no longer acquire another worktree prefix when their leading absolute `cd` already selects the saved directory.
+- On resume, Bash leaves `cd /saved/worktree && pwd` unchanged when `/saved/worktree` is the exact saved path. Plain `pwd` still runs in the saved worktree.
 
 ## 0.4.13
 
