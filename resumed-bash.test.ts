@@ -71,6 +71,10 @@ describe("Bash after restoring a worktree directory", () => {
     expect([runBash(command), runBash(command)]).toEqual([saved, saved])
   })
 
+  test("resume publishes the saved worktree before the first Bash call", () => {
+    expect(getActiveWorktreeContext()?.directory).toBe(saved)
+  })
+
   test("an absolute directory selection restores status after visiting a subdirectory", () => {
     const statuses: Array<string | undefined> = []
     context.ui.setStatus = (_key, text) => statuses.push(text)
