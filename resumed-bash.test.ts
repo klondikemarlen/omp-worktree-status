@@ -9,6 +9,7 @@ import worktreeStatusExtension, {
   type ExtensionContext,
   type ExtensionEvent,
   type ExtensionHandler,
+  formatStatus,
   getActiveWorktreeContext,
 } from "./index.ts"
 
@@ -71,13 +72,16 @@ describe("Bash after restoring a worktree directory", () => {
   })
 
   test("an absolute directory selection restores status after visiting a subdirectory", () => {
-    const displayedDirectories: (string | undefined)[] = []
-    context.ui.setStatus = () => displayedDirectories.push(getActiveWorktreeContext()?.directory)
+    const statuses: Array<string | undefined> = []
+    context.ui.setStatus = (_key, text) => statuses.push(text)
 
     runBash("cd docs && pwd")
     runBash(`cd "${saved}" && pwd`)
 
-    expect(displayedDirectories).toEqual([join(launch, "docs"), saved])
+    expect(statuses).toEqual([
+      formatStatus({ directory: join(launch, "docs"), linked: false }, launch, process.env),
+      formatStatus({ directory: saved, worktree: saved, branch: "main", linked: false }, launch, process.env),
+    ])
   })
 
   test("when Bash visits a subdirectory repeatedly, each command starts from the launch directory", () => {
