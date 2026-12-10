@@ -70,13 +70,20 @@ describe("Bash after restoring a worktree directory", () => {
     expect([firstRevision, repeatedRevision]).toEqual([undefined, undefined])
   })
 
-  test("when the leading cd expands PWD, Bash expands it from the restored directory", () => {
-    const command = `cd "${saved}/$PWD/.." && pwd`
-    const call = { toolCallId: "bash", toolName: "bash", input: { command } }
+  test("an escaped literal selecting the saved directory keeps its original command", () => {
+    const escaped = saved.replace(/[ ']/g, "\\$&")
+    const call = { toolCallId: "bash", toolName: "bash", input: { command: `cd ${escaped} && pwd` } }
 
     const revision = handlers.get("tool_call")!(call, context)
 
-    expect(revision?.input.command).toBe(`cd '${saved.replaceAll("'", "'\\''")}' && ${command}`)
+    expect(revision).toBeUndefined()
+  })
+
+  test("when the leading cd expands PWD, Bash expands it from the restored directory", () => {
+    mkdirSync(join(saved, saved), { recursive: true })
+    const command = `cd "${saved}/$PWD/.." && pwd`
+
+    expect(runBash(command)).toBe(join(saved, launch))
   })
 
   test("repeating an absolute directory selection executes in the saved directory", () => {

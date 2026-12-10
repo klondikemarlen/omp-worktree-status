@@ -78,6 +78,15 @@ function expandHomeDirectory(directory: string): string {
   return directory
 }
 
+function literalCommandDirectory(command: string): string | undefined {
+  // Accept simple quoted paths or a bare word with backslash escapes.
+  // Don't evaluate expansions or normalize ".." to decide if Bash needs a base.
+  const match = /^[ \t]*cd(?:[ \t]+--)?[ \t]+(?:'([^']*)'|"([^"$`\\]*)"|((?:[A-Za-z0-9_./:+,@%-]|\\[^\n])+))[ \t]*&&/.exec(command)
+  if (!match) return
+
+  return match[1] ?? match[2] ?? match[3].replace(/\\(.)/gs, "$1")
+}
+
 function commandDirectory(command: string, cwd: string): string | undefined {
   const directory = command.match(/^\s*cd(?:\s+--)?\s+((?:'[^']*'|"[^"]*"|[^\s;&|]+))\s*&&/)?.[1]
   const parsed = directory && unquote(directory)
@@ -495,10 +504,7 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
     const prefix = `cd '${quotedDirectory}' && `
     const command = event.input.command
     redirectedCalls.set(event.toolCallId, { input: event.input, directory: restoredBashDirectory })
-    // Compare literal operands, not normalized paths: Bash may expand a
-    // variable or follow a symlink before processing a later "..".
-    const operand = command.match(/^\s*cd(?:[ \t]+--)?[ \t]+('(?:[^']*)'|"[^"$`\\]*"|[A-Za-z0-9_./:+,@%-]+)[ \t]*&&/)?.[1]
-    if (command.startsWith(prefix) || (operand && unquote(operand) === restoredBashDirectory)) {
+    if (command.startsWith(prefix) || literalCommandDirectory(command) === restoredBashDirectory) {
       return
     }
 
