@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.14
+
+- Resuming restores the worktree display only. Bash commands are no longer rewritten to start in the saved directory; use an explicit `cd` to work there.
+
 ## 0.4.13
 
 - Status paths and editor commands keep their existing behavior. Their implementation now shares path formatting and editor-launch logic, with regression tests grouped by behavior.

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 
@@ -9,6 +9,7 @@ import worktreeStatusExtension, {
   type ExtensionContext,
   type ExtensionEvent,
   type ExtensionHandler,
+  formatStatus,
   getActiveWorktreeContext,
 } from "./index.ts"
 
@@ -23,7 +24,7 @@ describe("Bash after restoring a worktree directory", () => {
   beforeEach(() => {
     launch = mkdtempSync(join(tmpdir(), "omp-resumed-bash-"))
     saved = join(launch, "user's saved worktree")
-    nested = join(saved, "docs", "docs")
+    nested = join(launch, "docs", "docs")
     mkdirSync(nested, { recursive: true })
     execFileSync("git", ["init", "-q", "-b", "main", saved])
 
@@ -52,24 +53,55 @@ describe("Bash after restoring a worktree directory", () => {
 
   function runBash(command: string) {
     const call = { toolCallId: "bash", toolName: "bash", input: { command } }
-    const revision = handlers.get("tool_call")!(call, context)
+    const revision = handlers.get("tool_call")?.(call, context)
     const input = revision?.input ?? call.input
-    const output = execFileSync("bash", ["-c", String(input.command)], { cwd: launch, encoding: "utf8" })
+    const cwd = typeof revision?.input.cwd === "string" ? resolve(launch, revision.input.cwd) : launch
+    const output = execFileSync("bash", ["-c", String(input.command)], { cwd, encoding: "utf8" })
     handlers.get("tool_result")!({ ...call, input }, context)
     return output.trim()
   }
 
-  test("when Bash visits a subdirectory repeatedly, each command starts from the saved directory", () => {
+  test("an explicit cd after resume leaves Bash's previous directory unchanged", () => {
+    expect(runBash(`cd "${saved}" && cd - >/dev/null && pwd`)).toBe(launch)
+  })
+
+  test("repeating an absolute directory selection executes in the saved directory", () => {
+    const command = `cd "${saved}" && pwd`
+
+    expect([runBash(command), runBash(command)]).toEqual([saved, saved])
+  })
+
+  test("resume publishes the saved worktree before the first Bash call", () => {
+    expect(getActiveWorktreeContext()?.directory).toBe(saved)
+  })
+
+  test("an absolute directory selection restores status after visiting a subdirectory", () => {
+    const statuses: Array<string | undefined> = []
+    context.ui.setStatus = (_key, text) => statuses.push(text)
+
+    runBash("cd docs && pwd")
+    runBash(`cd "${saved}" && pwd`)
+
+    expect(statuses).toEqual([
+      formatStatus({ directory: join(launch, "docs"), linked: false }, launch, process.env),
+      formatStatus({ directory: saved, worktree: saved, branch: "main", linked: false }, launch, process.env),
+    ])
+  })
+
+  test("when Bash visits a subdirectory repeatedly, each command starts from the launch directory", () => {
     // Arrange
     const command = "cd docs/docs && pwd"
 
     // Act
     const firstVisit = runBash(command)
     const repeatedVisit = runBash(command)
-    const plainPwd = runBash("pwd")
 
     // Assert
-    expect([firstVisit, repeatedVisit, plainPwd]).toEqual([nested, nested, saved])
+    expect([firstVisit, repeatedVisit]).toEqual([nested, nested])
+  })
+
+  test("a plain Bash call after resume starts in the launch directory", () => {
+    expect(runBash("pwd")).toBe(launch)
   })
 
   test("when a relative directory change is repeated, the published directory matches the actual destination", () => {
@@ -89,13 +121,13 @@ describe("Bash after restoring a worktree directory", () => {
     const call = { toolCallId: "explicit", toolName: "bash", input: { command: "pwd", cwd: launch } }
 
     // Act
-    const revision = handlers.get("tool_call")!(call, context)
+    const revision = handlers.get("tool_call")?.(call, context)
 
     // Assert
     expect(revision).toBeUndefined()
   })
 
-  test("when a plain Bash call uses the restored directory, session history keeps its original selection", () => {
+  test("when a plain Bash call visits the launch directory, session history keeps its original selection", () => {
     // Arrange
     const originalEntries = [...entries]
 
