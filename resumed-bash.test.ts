@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 
@@ -54,7 +54,8 @@ describe("Bash after restoring a worktree directory", () => {
     const call = { toolCallId: "bash", toolName: "bash", input: { command } }
     const revision = handlers.get("tool_call")?.(call, context)
     const input = revision?.input ?? call.input
-    const output = execFileSync("bash", ["-c", String(input.command)], { cwd: launch, encoding: "utf8" })
+    const cwd = typeof revision?.input.cwd === "string" ? resolve(launch, revision.input.cwd) : launch
+    const output = execFileSync("bash", ["-c", String(input.command)], { cwd, encoding: "utf8" })
     handlers.get("tool_result")!({ ...call, input }, context)
     return output.trim()
   }
