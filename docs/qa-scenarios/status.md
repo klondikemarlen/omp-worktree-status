@@ -25,7 +25,7 @@ For a color-only change, run the existing suite rather than adding duplicate dir
 - A failed Bash command must not replace the last successful directory.
 - A resumed session restores a saved valid worktree; a missing saved directory warns and falls back.
 - Select a linked worktree, then visit a non-Git directory or a recovered OMP Verifier checkout. Remove the temporary checkout and resume: the display should initially identify the linked worktree without an unavailable-worktree warning. Plain `pwd` must still print the launch directory.
-- Submit `cd /actual/saved/path && pwd` twice. Both recorded commands should match the submitted text. `cd /actual/saved/path && cd -` should return to the launch directory.
+- Submit `cd /actual/saved/path && pwd` twice. Both recorded commands should match the submitted text. Compare `cd /actual/saved/path && cd -` with the same command without this plugin: the plugin must not change the command or the host's `OLDPWD` behavior.
 - Returning to the primary session worktree hides redundant status. Selecting a linked worktree displays it again.
 
 ## Release smoke
