@@ -71,9 +71,10 @@ describe("Bash after restoring a worktree directory", () => {
 
   test("an absolute directory selection restores status after visiting a subdirectory", () => {
     runBash("cd docs && pwd")
+    const docsDirectory = getActiveWorktreeContext()?.directory
     runBash(`cd "${saved}" && pwd`)
 
-    expect(getActiveWorktreeContext()?.directory).toBe(saved)
+    expect([docsDirectory, getActiveWorktreeContext()?.directory]).toEqual([join(launch, "docs"), saved])
   })
 
   test("when Bash visits a subdirectory repeatedly, each command starts from the launch directory", () => {
