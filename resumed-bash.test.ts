@@ -63,11 +63,24 @@ describe("Bash after restoring a worktree directory", () => {
     const command = `cd "${saved}" && pwd`
     const call = { toolCallId: "bash", toolName: "bash", input: { command } }
 
-    for (let visit = 0; visit < 2; visit++) {
-      expect(handlers.get("tool_call")!(call, context)).toBeUndefined()
-      expect(runBash(command)).toBe(saved)
-      expect(getActiveWorktreeContext()?.directory).toBe(saved)
-    }
+    const firstRevision = handlers.get("tool_call")!(call, context)
+    handlers.get("tool_result")!(call, context)
+    const repeatedRevision = handlers.get("tool_call")!(call, context)
+
+    expect([firstRevision, repeatedRevision]).toEqual([undefined, undefined])
+  })
+
+  test("repeating an absolute directory selection executes in the saved directory", () => {
+    const command = `cd "${saved}" && pwd`
+
+    expect([runBash(command), runBash(command)]).toEqual([saved, saved])
+  })
+
+  test("an absolute directory selection restores status after visiting a subdirectory", () => {
+    runBash("cd docs && pwd")
+    runBash(`cd "${saved}" && pwd`)
+
+    expect(getActiveWorktreeContext()?.directory).toBe(saved)
   })
 
   test("when Bash visits a subdirectory repeatedly, each command starts from the saved directory", () => {
