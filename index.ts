@@ -78,15 +78,6 @@ function expandHomeDirectory(directory: string): string {
   return directory
 }
 
-function literalCommandDirectory(command: string): string | undefined {
-  // Accept simple quoted paths or a bare word with backslash escapes.
-  // Don't evaluate expansions or normalize ".." to decide if Bash needs a base.
-  const match = /^[ \t]*cd(?:[ \t]+--)?[ \t]+(?:'([^']*)'|"([^"$`\\]*)"|((?:[A-Za-z0-9_./:+,@%-]|\\[^\n])+))[ \t]*&&/.exec(command)
-  if (!match) return
-
-  return match[1] ?? match[2] ?? match[3].replace(/\\(.)/gs, "$1")
-}
-
 function commandDirectory(command: string, cwd: string): string | undefined {
   const directory = command.match(/^\s*cd(?:\s+--)?\s+((?:'[^']*'|"[^"]*"|[^\s;&|]+))\s*&&/)?.[1]
   const parsed = directory && unquote(directory)
@@ -370,8 +361,6 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
   let activeText: string | undefined
   let activeContext: ActiveWorktreeContext | undefined
   let sessionDirectory: string | undefined
-  let restoredBashDirectory: string | undefined
-  const redirectedCalls = new Map<string, { input: ToolInput; directory: string }>()
 
   Object.defineProperty(globalThis, ACTIVE_WORKTREE_CONTEXT, {
     configurable: true,
@@ -379,8 +368,6 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
   })
 
   const clear = () => {
-    restoredBashDirectory = undefined
-    redirectedCalls.clear()
     activeContext = undefined
     activeText = undefined
   }
@@ -420,7 +407,6 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
     if (restoredDirectory) {
       const status = existsSync(restoredDirectory) && inspectWorktree(restoredDirectory)
       if (status && status.worktree) {
-        restoredBashDirectory = restoredDirectory
         update(ctx, status)
         return
       }
@@ -485,37 +471,8 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
 
   pi.on("session_start", (_event, ctx) => reset(ctx))
   pi.on("session_switch", (_event, ctx) => reset(ctx))
-  pi.on("tool_call", (event, ctx) => {
-    ensureSession(ctx)
-    if (
-      event.toolName !== "bash" ||
-      !event.toolCallId ||
-      typeof event.input?.command !== "string" ||
-      (typeof event.input.cwd === "string" && event.input.cwd.trim()) ||
-      !restoredBashDirectory ||
-      restoredBashDirectory === ctx.cwd
-    ) {
-      return
-    }
-
-    // Bash starts each call in the session cwd. A literal leading cd selects
-    // the restored base without treating a previous command's cd as sticky.
-    const quotedDirectory = restoredBashDirectory.replaceAll("'", "'\\''")
-    const prefix = `cd '${quotedDirectory}' && `
-    const command = event.input.command
-    redirectedCalls.set(event.toolCallId, { input: event.input, directory: restoredBashDirectory })
-    if (command.startsWith(prefix) || literalCommandDirectory(command) === restoredBashDirectory) {
-      return
-    }
-
-    return { input: { ...event.input, command: prefix + command } }
-  })
   pi.on("tool_result", (event, ctx) => {
     ensureSession(ctx)
-    const redirected = event.toolCallId ? redirectedCalls.get(event.toolCallId) : undefined
-    if (event.toolCallId) {
-      redirectedCalls.delete(event.toolCallId)
-    }
 
     if (
       event.toolName !== "bash" ||
@@ -528,8 +485,8 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
       return
     }
 
-    const selectedDirectory = toolDirectory(redirected?.input ?? event.input, redirected?.directory ?? ctx.cwd)
-    const directory = selectedDirectory ?? redirected?.directory ?? ctx.cwd
+    const selectedDirectory = toolDirectory(event.input, ctx.cwd)
+    const directory = selectedDirectory ?? ctx.cwd
     if (!directory) {
       return
     }

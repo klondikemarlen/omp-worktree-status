@@ -46,7 +46,7 @@ OMP's built-in footer remains the session-start directory and branch. Extensions
 
 The plugin remembers the last Git worktree directory selected with an explicit Bash `cwd` or a reliable leading `cd … &&`. A non-Git scratch directory or a recovered OMP Verifier checkout still becomes active for the current session, but does not replace the directory saved for resume. Ordinary linked worktrees, including detached ones, can be saved.
 
-On resume, the status and subsequent Bash calls without an explicit `cwd` use the saved directory. An explicit `cwd` remains authoritative, and a leading `cd` runs relative to the restored directory. If the saved worktree is missing or invalid, OMP warns and uses the launch directory. Child and forked sessions do not reuse their parent's saved status.
+Resuming restores the status display, not Bash's working directory. The plugin never rewrites commands. To run in the saved worktree, select it explicitly; plain `pwd` and relative paths use the normal Bash starting directory. If the saved worktree is unavailable, the status falls back to the launch directory with a warning. Child and forked sessions do not reuse their parent's saved status.
 
 ## Extension context
 

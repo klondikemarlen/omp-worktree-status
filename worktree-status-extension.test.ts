@@ -104,10 +104,8 @@ describe("worktreeStatusExtension", () => {
     ]
 
     // Act
-    for (const [index, input] of inputs.entries()) {
-      const event = { toolCallId: String(index), toolName: "bash", input }
-      const revision = handlers.get("tool_call")!(event, context)
-      handlers.get("tool_result")!({ ...event, ...revision }, context)
+    for (const input of inputs) {
+      handlers.get("tool_result")!({ toolName: "bash", input }, context)
     }
 
     // Assert

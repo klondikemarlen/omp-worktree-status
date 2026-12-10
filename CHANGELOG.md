@@ -2,7 +2,7 @@
 
 ## 0.4.14
 
-- On resume, Bash leaves `cd /saved/worktree && pwd` unchanged when `/saved/worktree` is the exact saved path. Plain `pwd` still runs in the saved worktree.
+- Resuming restores the worktree display only. Bash commands are no longer rewritten to start in the saved directory; use an explicit `cd` to work there.
 
 ## 0.4.13
 

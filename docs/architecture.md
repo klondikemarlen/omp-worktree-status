@@ -12,14 +12,14 @@ The package is a single OMP extension, not a shell or worktree manager. Both pac
 
 ## Extension lifecycle
 
-The default extension owns the active directory, last displayed text, immutable active context, and pending implicit Bash redirections.
+The extension owns the last displayed text and immutable active directory snapshot. It observes tool results, not execution inputs.
 
 - Session start and switch initialize from the session directory, or the newest usable saved directory. An unavailable saved directory produces a warning and leaves launch-directory behavior intact.
 - Child and forked sessions do not restore or publish parent status.
-- Independent Bash calls start from the session directory, not the directory displayed for the previous call. On resume, the plugin prefixes implicit calls with a shell-quoted `cd` to the restored directory because Bash accepts a command, not a `cwd` override. The pending call preserves the original input so a leading relative `cd` resolves from that stable base.
+- Resolve each successful Bash selection against the session directory, not the previous display. Restoring a snapshot never changes where a shell command runs.
 - Successful Bash results refresh Git metadata even when the directory is unchanged. Errors, nonzero exits, and running or failed async results do not replace active context.
 - Only explicitly selected, resumable Git directories are appended to session history. A non-Git directory is displayable but not restorable. A Verifier-recovered worktree is identified by its detached linked `checkout` root next to `handoff.json` and the repository's matching `refs/omp-verifier/deliveries/<handoff-id>` pin. Neither a temporary path nor a detached HEAD alone establishes ownership.
-- Shutdown clears the active snapshot, status entry, and pending calls.
+- Shutdown clears the active snapshot and status entry.
 
 The exported getter and global symbol expose the same frozen snapshot to cooperating extensions. This is display context, not authority for another tool's execution directory. Keep this public boundary intact when changing rendering.
 
