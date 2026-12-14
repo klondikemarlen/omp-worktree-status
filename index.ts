@@ -274,7 +274,7 @@ function isResumableWorktree(status: WorktreeStatus): boolean {
   return !runGit(status.worktree, ["show-ref", "--verify", "--hash", deliveryRef])
 }
 
-function savedDirectory(entry: unknown): string | undefined {
+function savedDirectory(entry: unknown): string | null | undefined {
   if (
     !entry ||
     typeof entry !== "object" ||
@@ -291,6 +291,8 @@ function savedDirectory(entry: unknown): string | undefined {
   }
 
   const { directory } = entry.data
+  if (directory === null) return null
+
   if (typeof directory === "string" && directory.trim()) {
     return directory
   }
@@ -299,8 +301,8 @@ function savedDirectory(entry: unknown): string | undefined {
 function latestSavedDirectory(entries: readonly unknown[]): string | undefined {
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const directory = savedDirectory(entries[index])
-    if (directory) {
-      return directory
+    if (directory !== undefined) {
+      return directory ?? undefined
     }
   }
 
@@ -412,6 +414,7 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
       }
 
       ctx.ui.notify("Saved worktree is unavailable; using the session directory.", "warning")
+      ctx.sessionManager.appendCustomEntry?.(STATUS_KEY, { directory: null })
     }
 
     update(ctx, inspectWorktree(sessionDirectory))

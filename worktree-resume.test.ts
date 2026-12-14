@@ -13,7 +13,7 @@ import worktreeStatusExtension, {
   getActiveWorktreeContext,
 } from "./index.ts"
 
-function startSession(cwd: string, entries: unknown[]) {
+function startSession(cwd: string, entries: unknown[], warnings: string[] = []) {
   const handlers = new Map<ExtensionEvent, ExtensionHandler>()
   const context: ExtensionContext = {
     cwd,
@@ -30,7 +30,9 @@ function startSession(cwd: string, entries: unknown[]) {
       },
     },
     ui: {
-      notify() {},
+      notify(message) {
+        warnings.push(message)
+      },
       setStatus() {},
       theme: {
         fg: (_color, text) => text,
@@ -93,6 +95,38 @@ describe("worktree selection across resume", () => {
       recursive: true,
       force: true,
     })
+  })
+
+  test("when a selected worktree is retired, later resumes do not repeat the fallback warning", () => {
+    // Arrange
+    const warnings: string[] = []
+    const selectDirectory = startSession(repository, entries)
+    selectDirectory(workingDirectory)
+    git("worktree", "remove", workingDirectory)
+
+    // Act
+    startSession(repository, entries, warnings)
+    startSession(repository, entries, warnings)
+
+    // Assert
+    expect(warnings).toEqual(["Saved worktree is unavailable; using the session directory."])
+  })
+
+  test("when a new worktree is selected after fallback, resume restores the new selection", () => {
+    // Arrange
+    const nextWorktree = join(sandbox, "next-feature")
+    const selectDirectory = startSession(repository, entries)
+    selectDirectory(workingDirectory)
+    git("worktree", "remove", workingDirectory)
+    git("worktree", "add", "-b", "next-feature", nextWorktree)
+    const selectAfterFallback = startSession(repository, entries)
+
+    // Act
+    selectAfterFallback(nextWorktree)
+    startSession(repository, entries)
+
+    // Assert
+    expect(getActiveWorktreeContext()?.directory).toBe(nextWorktree)
   })
 
   test("when Bash visits a non-Git QA directory, resume restores the selected worktree", () => {
