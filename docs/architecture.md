@@ -14,7 +14,7 @@ The package is a single OMP extension, not a shell or worktree manager. Both pac
 
 The extension owns the last displayed text and immutable active directory snapshot. It observes tool results, not execution inputs.
 
-- Session start and switch initialize from the session directory, or the newest usable saved directory. An unavailable saved directory produces a warning and leaves launch-directory behavior intact.
+- Session start and switch restore the latest saved selection. If it is unavailable, warn and append a cleared selection (`directory: null`). Later resets use the current launch directory rather than retrying that selection or an older one.
 - Child and forked sessions do not restore or publish parent status.
 - Resolve each successful Bash selection against the session directory, not the previous display. Restoring a snapshot never changes where a shell command runs.
 - Successful Bash results refresh Git metadata even when the directory is unchanged. Errors, nonzero exits, and running or failed async results do not replace active context.

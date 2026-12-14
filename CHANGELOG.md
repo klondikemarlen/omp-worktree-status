@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.15
+
+- Resume warns once when the saved worktree is unavailable. Later resumes use the launch directory until you select another worktree.
+
 ## 0.4.14
 
 - Resuming restores the worktree display only. Bash commands are no longer rewritten to start in the saved directory; use an explicit `cd` to work there.
