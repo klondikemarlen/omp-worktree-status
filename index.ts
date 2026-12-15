@@ -29,6 +29,7 @@ type ExtensionEventPayload = {
   toolCallId?: string
   toolName?: string
   input?: ToolInput
+  content?: readonly { type: string; text?: string }[]
   details?: { exitCode?: number; async?: { state?: "running" | "completed" | "failed" } }
   isError?: boolean
 }
@@ -309,6 +310,39 @@ function latestSavedDirectory(entries: readonly unknown[]): string | undefined {
   return undefined
 }
 
+function confirmedRetirement(event: ExtensionEventPayload, directory: string): string | undefined {
+  const command = event.input?.command
+  if (typeof command !== "string") return undefined
+
+  const direct = command.match(/^\s*git\s+worktree\s+remove\s+(?:--\s+)?('[^']+'|"[^"$`\\]+"|[^\s;&|$`\\'"<>*?()[\]]+)\s*$/)
+  const path = direct && unquote(direct[1])
+  if (path) return resolve(directory, expandHomeDirectory(path))
+
+  if (!/(?:^|[\s;|/])retire-merged-worktree\s+(?:merge|closeout)\s/.test(command)) return undefined
+
+  for (const block of event.content ?? []) {
+    if (block.type !== "text" || !block.text) continue
+
+    for (const line of block.text.split("\n")) {
+      if (!line.startsWith("{")) continue
+
+      try {
+        const { worktree } = JSON.parse(line)
+        if (worktree?.status === "removed" && typeof worktree.resource === "string" && isAbsolute(worktree.resource)) {
+          return worktree.resource
+        }
+      } catch {
+        // Other command output is not a retirement receipt.
+      }
+    }
+  }
+}
+
+function containsDirectory(root: string, directory: string): boolean {
+  const path = relative(root, directory)
+  return path === "" || (!isAbsolute(path) && path !== ".." && !path.startsWith("../") && !path.startsWith("..\\"))
+}
+
 function formatStatusPath(path: string, home: string, environment: StatusEnvironment): string {
   let label = path
   if (path === home) {
@@ -501,6 +535,15 @@ export function worktreeStatusExtension(pi: ExtensionApi): void {
       ctx.sessionManager.appendCustomEntry?.(STATUS_KEY, {
         directory: selectedDirectory,
       })
+      return
+    }
+
+    const retiredDirectory = confirmedRetirement(event, directory)
+    if (!retiredDirectory || existsSync(retiredDirectory)) return
+
+    const savedDirectory = latestSavedDirectory(ctx.sessionManager.getEntries?.() ?? [])
+    if (savedDirectory && containsDirectory(retiredDirectory, savedDirectory)) {
+      ctx.sessionManager.appendCustomEntry?.(STATUS_KEY, { directory: null })
     }
   })
   pi.on("session_shutdown", (_event, ctx) => {

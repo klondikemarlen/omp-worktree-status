@@ -46,14 +46,18 @@ function startSession(cwd: string, entries: unknown[], warnings: string[] = []) 
   })
   handlers.get("session_start")!({}, context)
 
-  return function selectDirectory(directory: string) {
-    handlers.get("tool_result")!({
-      toolName: "bash",
-      input: {
-        cwd: directory,
-      },
-    }, context)
-  }
+  return Object.assign(function selectDirectory(directory: string) {
+    handlers.get("tool_result")!({ toolName: "bash", input: { cwd: directory } }, context)
+  }, {
+    finishBash(command: string, exitCode: number, output = "") {
+      handlers.get("tool_result")!({
+        toolName: "bash",
+        input: { command },
+        content: [{ type: "text", text: output }],
+        details: { exitCode },
+      }, context)
+    },
+  })
 }
 
 describe("worktree selection across resume", () => {
@@ -110,6 +114,75 @@ describe("worktree selection across resume", () => {
 
     // Assert
     expect(warnings).toEqual(["Saved worktree is unavailable; using the session directory."])
+  })
+
+  test("when Git successfully removes the saved checkout, resume uses the launch directory silently", () => {
+    // Arrange
+    const warnings: string[] = []
+    const selectDirectory = startSession(repository, entries)
+    selectDirectory(workingDirectory)
+
+    // Act
+    git("worktree", "remove", workingDirectory)
+    selectDirectory.finishBash("git worktree remove ../feature", 0)
+    startSession(repository, entries, warnings)
+
+    // Assert
+    expect(warnings).toEqual([])
+  })
+
+  test("when delivery confirms retirement of the saved worktree root, resume clears a saved subdirectory", () => {
+    // Arrange
+    const warnings: string[] = []
+    const directory = join(workingDirectory, "src")
+    mkdirSync(directory)
+    const selectDirectory = startSession(repository, entries)
+    selectDirectory(directory)
+
+    // Act
+    git("worktree", "remove", workingDirectory)
+    selectDirectory.finishBash("set -e; retire-merged-worktree merge \"$task\" --pr 74", 0, JSON.stringify({
+      merge: { state: "merged" },
+      worktree: { resource: workingDirectory, status: "removed" },
+    }))
+    startSession(repository, entries, warnings)
+
+    // Assert
+    expect(warnings).toEqual([])
+  })
+
+  test("when the delivery helper does not confirm removal, resume still warns about a missing checkout", () => {
+    // Arrange
+    const warnings: string[] = []
+    const selectDirectory = startSession(repository, entries)
+    selectDirectory(workingDirectory)
+
+    // Act
+    git("worktree", "remove", workingDirectory)
+    selectDirectory.finishBash("retire-merged-worktree closeout \"$task\" --pr 74", 0, JSON.stringify({
+      merge: { state: "merged" },
+      worktree: { resource: workingDirectory, status: "retained" },
+    }))
+    startSession(repository, entries, warnings)
+
+    // Assert
+    expect(warnings).toEqual(["Saved worktree is unavailable; using the session directory."])
+  })
+
+  test("when a different worktree is retired, resume preserves the saved checkout", () => {
+    // Arrange
+    const other = join(sandbox, "feature-other")
+    git("worktree", "add", "-b", "other", other)
+    const selectDirectory = startSession(repository, entries)
+    selectDirectory(workingDirectory)
+
+    // Act
+    git("worktree", "remove", other)
+    selectDirectory.finishBash("git worktree remove ../feature-other", 0)
+    startSession(repository, entries)
+
+    // Assert
+    expect(getActiveWorktreeContext()?.directory).toBe(workingDirectory)
   })
 
   test("when a new worktree is selected after fallback, resume restores the new selection", () => {
