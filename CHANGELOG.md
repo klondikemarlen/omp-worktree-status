@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.16
+
+- Resume quietly in the session directory after confirmed retirement of the saved worktree. Unexpectedly unavailable worktrees still warn once.
+
 ## 0.4.15
 
 - Resume warns once when the saved worktree is unavailable. Later resumes use the launch directory until you select another worktree.
